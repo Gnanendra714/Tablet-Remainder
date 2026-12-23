@@ -1,0 +1,88 @@
+{
+  "schemaVersion": "1.0.0",
+  "source": {
+    "platform": "firebase",
+    "projectId": "tenacious-outcome-4g33w",
+    "firestoreDatabaseId": "ai-studio-c40a0797-17dc-4386-8fb9-5972870c92c9",
+    "storageBucket": "tenacious-outcome-4g33w.firebasestorage.app"
+  },
+  "target": {
+    "platform": "supabase",
+    "postgresSchema": "public",
+    "storageBuckets": {
+      "careDocuments": { "name": "care-documents", "public": false },
+      "avatars": { "name": "avatars", "public": false }
+    }
+  },
+  "collectionsToTables": {
+    "users": {
+      "table": "public.user_profiles",
+      "identityMapping": "Create/match auth.users by email; store original Firebase UID in user_profiles.legacy_firebase_uid.",
+      "notes": "Firebase scrypt password hashes require either Auth Admin scrypt import or mandatory password reset email for every migrated user."
+    },
+    "careProfiles": {
+      "table": "public.care_profiles",
+      "notes": "Preserves Firestore document ID as text PK. Drops legacy caregiverIds/editorCaregiverIds arrays — authorization is strictly resolved via caregiver_connections + caregiver_permissions."
+    },
+    "careProfiles/{profileId}/connections": {
+      "tables": ["public.caregiver_connections", "public.caregiver_permissions"],
+      "permissionFlags": {
+        "viewSchedules": "view_schedules",
+        "editMedications": "edit_medications",
+        "viewRecords": "view_records",
+        "editRecords": "edit_records",
+        "viewAppointments": "view_appointments",
+        "manageAppointments": "manage_appointments"
+      },
+      "notes": "Zero fallback: legacy connections missing any of the 6 boolean flags MUST be explicitly flagged during dry-run review and default to false (fail-closed) unless explicitly approved by the parent."
+    },
+    "invites": {
+      "table": "public.invitations",
+      "notes": "Legacy open invites missing expiresAt must either be revoked or assigned a short explicit expiry during migration review."
+    },
+    "inviteAttempts": {
+      "table": "public.invite_attempts",
+      "notes": "Ephemeral rate-limit counters; safe to skip or start fresh during cutover."
+    },
+    "careProfiles/{profileId}/medications": {
+      "tables": ["public.medications", "public.medication_schedules"],
+      "notes": "Normalizes Medication.times[] (max 6 HH:mm entries) into medication_schedules rows with computed time_slot (morning/afternoon/evening/night)."
+    },
+    "careProfiles/{profileId}/doseLogs": {
+      "table": "public.dose_logs",
+      "notes": "Unique (medication_id, scheduled_date, scheduled_time) prevents duplicate rows; idempotent upsert with ON CONFLICT DO NOTHING."
+    },
+    "careProfiles/{profileId}/refillLogs": {
+      "table": "public.refill_logs",
+      "notes": "Validates previous_stock + added_quantity = new_stock; invalid legacy rows are logged and skipped for manual review."
+    },
+    "careProfiles/{profileId}/appointments": {
+      "table": "public.appointments",
+      "notes": "Preserves appointmentAt wall-clock or ISO string evaluated against care_profiles.timezone."
+    },
+    "careProfiles/{profileId}/healthRecords": {
+      "table": "public.health_records",
+      "notes": "Replaces legacy download URLs with private storage paths inside `care-documents` bucket."
+    },
+    "careProfiles/{profileId}/notifications": {
+      "table": "public.notifications",
+      "notes": "Preserves read/unread/dismissed states and delivery metadata."
+    },
+    "careProfiles/{profileId}/activityLogs": {
+      "table": "public.activity_logs",
+      "notes": "Immutable append-only history preserved verbatim."
+    }
+  },
+  "cloudFunctionsToEdgeFunctions": {
+    "redeemCareInvite": "supabase/functions/redeem-care-invite",
+    "uploadCareDocument": "supabase/functions/upload-care-document",
+    "getCareDocument": "supabase/functions/get-care-document",
+    "deleteCareDocument": "supabase/functions/delete-care-document",
+    "checkCareAlerts": "supabase/functions/dispatch-care-alerts",
+    "onNotificationCreated": "REMOVED (obsolete legacy client-create trigger)"
+  },
+  "storagePathMapping": {
+    "users/{firebaseUid}/avatar/{fileName}": "avatars: users/{supabaseUuid}/avatar/{fileName}",
+    "careProfiles/{profileId}/{folder}/{firebaseUid}/{fileName}": "care-documents: careProfiles/{profileId}/{folder}/{supabaseUuid}/{fileName}"
+  }
+}

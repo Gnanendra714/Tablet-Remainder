@@ -1,0 +1,6 @@
+{
+  "name": "Tablet Time",
+  "description": "Never miss a dose. Never worry alone. An elderly-friendly medication and healthcare management platform connecting parents with family caregivers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
